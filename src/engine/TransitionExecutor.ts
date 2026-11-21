@@ -1,7 +1,6 @@
 import { AudioEngine } from './AudioEngine';
-import { TransitionPlan, TransitionType, FADE_BEATS } from './TransitionStrategy';
+import { TransitionPlan, TransitionType, FADE_BEATS, MAX_FADE_S } from './TransitionStrategy';
 import { EnergySegment } from './EnergyAnalyzer';
-import { findMixInPoint } from './MixPointFinder';
 import { EchoOut } from './Effects';
 
 export interface TransitionTrack {
@@ -210,9 +209,9 @@ function continuousBeatAt(track: TransitionTrack, position: number): number {
 // AudioContext clock so it lands exactly on the outgoing deck's next bar (or beat
 // for the snappy echo cut). Returns the wall-clock delay until it sounds.
 function scheduleIncoming(ctx: TransitionContext, rate: number, alignToBar: boolean): number {
-  const { engine, fromDeck, toDeck, fromTrack, toTrack, fromSpeed } = ctx;
+  const { engine, fromDeck, toDeck, fromTrack, fromSpeed } = ctx;
 
-  const mixIn = findMixInPoint(toTrack);
+  const mixIn = ctx.plan.mixInTime;
   const fromPos = engine.getPlaybackPosition(fromDeck);
   const target = alignToBar ? nextBarTime(fromTrack, fromPos) : beatAfter(fromTrack, fromPos);
   const dtWall = Math.max(0, (target - fromPos) / fromSpeed);
@@ -263,8 +262,10 @@ async function runBlend(ctx: TransitionContext, signal: AbortSignal, opts: Blend
 
   const rate = opts.tempoMatch ? computeMatchRate(fromTrack.bpm, fromSpeed, toTrack.bpm) : toSpeed;
   const wallBeat = 60 / (fromTrack.bpm * fromSpeed);
-  const fadeS = Math.min(24, Math.max(5, FADE_BEATS[ctx.plan.type] * wallBeat));
   const tempoRamp = ctx.plan.type === 'tempo-ramp';
+  const plannedS = (ctx.plan.fadeBeats ?? FADE_BEATS[ctx.plan.type]) * wallBeat
+    * (tempoRamp ? 2 * rate / (rate + toSpeed) : 1);
+  const fadeS = Math.min(ctx.plan.fadeBeats ? MAX_FADE_S : 24, Math.max(5, plannedS));
 
   const savedFromLow = engine.getEQ(fromDeck, 'low');
   const savedFromMid = engine.getEQ(fromDeck, 'mid');

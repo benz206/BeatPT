@@ -87,6 +87,16 @@ export function findOutroStart(track: MixTrackInfo): number | null {
   return runStart < lastSegEnd ? runStart : null;
 }
 
+export function findDropBeat(track: MixTrackInfo): number | null {
+  const { energySegments, duration, beatPositions } = track;
+  const usable = (seg: EnergySegment): boolean => duration - seg.startTime > 60;
+  const drop = energySegments.find((seg) => seg.type === 'peak' && usable(seg))
+    ?? energySegments.find((seg) => seg.type !== 'low' && usable(seg));
+  if (!drop) return null;
+  const idx = beatPositions.indexOf(snapToPhraseStart(track, drop.startTime, 'after'));
+  return idx >= 0 ? idx : null;
+}
+
 export function findBestMixPoint(
   track: MixTrackInfo,
   transitionDuration: number,

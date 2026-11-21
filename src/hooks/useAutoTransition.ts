@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AudioEngine } from '../engine/AudioEngine';
 import { useAppStore } from '../stores/useAppStore';
 import { selectTransition } from '../engine/TransitionStrategy';
-import { findBestMixPoint, findMixInPoint, MixPoint } from '../engine/MixPointFinder';
+import { findBestMixPoint, MixPoint } from '../engine/MixPointFinder';
 import { executeTransition } from '../engine/TransitionExecutor';
 import { pickNextTrack } from '../engine/TrackSelector';
 
@@ -75,7 +75,7 @@ export function useAutoTransition() {
             const markers = { A: null as number | null, B: null as number | null };
             markers[deckId] =
               preview?.triggerTime ?? Math.max(0, deckState.track.duration - plan.estimatedDuration - 2);
-            markers[otherDeck] = findMixInPoint(otherState.track);
+            markers[otherDeck] = plan.mixInTime;
             state.setMixMarkers(markers);
           }
 
