@@ -164,6 +164,15 @@ function beatAfter(track: TransitionTrack, position: number): number {
 function nextBarTime(track: TransitionTrack, position: number): number {
   const beats = track.beatPositions;
   if (beats.length < 4) return beatAfter(track, position);
+  const { downbeats } = track;
+  if (downbeats.length > 0) {
+    for (const i of downbeats) {
+      if (beats[i] > position + 0.05) return beats[i];
+    }
+    const lastDownbeat = beats[downbeats[downbeats.length - 1]];
+    const bar = 4 * avgBeat(track);
+    return lastDownbeat + (Math.floor((position + 0.05 - lastDownbeat) / bar) + 1) * bar;
+  }
   const target = ((track.downbeatIndex % 4) + 4) % 4;
   const start = beatIndexAtOrAfter(beats, position + 0.05);
   for (let i = start; i < beats.length; i++) {
