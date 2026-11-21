@@ -71,6 +71,22 @@ function segmentAt(
   return energySegments[energySegments.length - 1] ?? null;
 }
 
+export function findOutroStart(track: MixTrackInfo): number | null {
+  const segs = track.energySegments;
+  if (segs.length === 0) return null;
+  let runStart = segs[segs.length - 1].endTime;
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (segs[i].type === 'low' || segs[i].type === 'falling') {
+      runStart = segs[i].startTime;
+    } else {
+      break;
+    }
+  }
+  // Only treat it as an outro if the run actually reaches the track end
+  const lastSegEnd = segs[segs.length - 1].endTime;
+  return runStart < lastSegEnd ? runStart : null;
+}
+
 export function findBestMixPoint(
   track: MixTrackInfo,
   transitionDuration: number,
@@ -86,22 +102,7 @@ export function findBestMixPoint(
 
   // Find outro: last contiguous run of low/falling from the track end
   const segs = track.energySegments;
-  let outroStart = latestStart;
-  {
-    let runStart = segs[segs.length - 1].endTime;
-    for (let i = segs.length - 1; i >= 0; i--) {
-      if (segs[i].type === 'low' || segs[i].type === 'falling') {
-        runStart = segs[i].startTime;
-      } else {
-        break;
-      }
-    }
-    // Only treat it as an outro if the run actually reaches the track end
-    const lastSegEnd = segs[segs.length - 1].endTime;
-    if (runStart < lastSegEnd) {
-      outroStart = runStart;
-    }
-  }
+  const outroStart = findOutroStart(track) ?? latestStart;
 
   const SNAP_GUARD = 45;
 
