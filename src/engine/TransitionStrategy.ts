@@ -57,7 +57,7 @@ function outroBeats(track: MixTrackInfo): number {
 function introBeats(from: MixTrackInfo, to: MixTrackInfo): number {
   const drop = findDropBeat(to);
   if (drop === null) return 0;
-  const di = Math.max(0, Math.min(to.downbeatIndex, to.beatPositions.length - 1));
+  const di = to.downbeats[0] ?? Math.max(0, Math.min(to.downbeatIndex, to.beatPositions.length - 1));
   return (drop - di) * tempoMultiple(from.bpm, to.bpm);
 }
 
