@@ -13,6 +13,8 @@ export function useAutoTransition() {
   const abortRef = useRef<AbortController | null>(null);
   const planCacheRef = useRef<{ key: string; plan: ReturnType<typeof selectTransition> } | null>(null);
   const autoQueuedForRef = useRef<string | null>(null);
+  const playedRef = useRef<Set<string>>(new Set());
+  const justMixedOutRef = useRef<string | null>(null);
 
   useEffect(() => {
     function tick() {
@@ -34,11 +36,16 @@ export function useAutoTransition() {
 
           // AI track pick: when the idle deck is empty, queue the most
           // compatible library track before the mix-out point approaches.
-          if (!otherState.track) {
+          if (!otherState.track || otherState.track.id === justMixedOutRef.current) {
             if (remaining < 90 && autoQueuedForRef.current !== deckState.track.id) {
-              const next = pickNextTrack(deckState.track, state.library);
+              playedRef.current.add(deckState.track.id);
+              const next = pickNextTrack(deckState.track, state.library, playedRef.current);
               if (next?.audioBuffer) {
+                if (playedRef.current.has(next.id)) {
+                  playedRef.current = new Set([deckState.track.id]);
+                }
                 autoQueuedForRef.current = deckState.track.id;
+                justMixedOutRef.current = null;
                 engine.loadTrack(otherDeck, next.audioBuffer, next.gain);
                 state.loadTrackToDeck(otherDeck, next);
               }
@@ -101,6 +108,9 @@ export function useAutoTransition() {
             transitioningRef.current = true;
             mixPointRef.current = null;
             planCacheRef.current = null;
+            playedRef.current.add(deckState.track.id);
+            playedRef.current.add(otherState.track.id);
+            justMixedOutRef.current = deckState.track.id;
 
             state.setMixMarkers({ A: null, B: null });
             state.setTransitionConfidence(85);
