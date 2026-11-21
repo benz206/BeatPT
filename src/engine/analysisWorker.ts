@@ -1,4 +1,4 @@
-import { computeOnsetEnvelope, detectBPM, trackBeats, detectDownbeat } from './BPMDetector';
+import { computeOnsetEnvelope, detectBPM, trackBeats, detectDownbeat, computeDownbeats } from './BPMDetector';
 import { analyzeEnergy, type EnergySegment } from './EnergyAnalyzer';
 import { detectKey, type TrackKey } from './KeyDetector';
 import { computeTrimGain } from './Loudness';
@@ -16,6 +16,7 @@ export interface AnalysisResult {
   key: TrackKey;
   gain: number;
   downbeatIndex: number;
+  downbeats: number[];
   waveformData: number[];
   beatPositions: number[];
   energySegments: EnergySegment[];
@@ -48,11 +49,12 @@ ctx.onmessage = (e: MessageEvent<AnalysisRequest>) => {
   const bpm = detectBPM(onsetEnv);
   const beatPositions = trackBeats(onsetEnv, bpm, duration);
   const downbeatIndex = detectDownbeat(channelData, sampleRate, beatPositions);
+  const downbeats = computeDownbeats(channelData, sampleRate, beatPositions);
   const waveformData = generateWaveformData(channelData);
   const energySegments = analyzeEnergy(channelData, sampleRate, duration, beatPositions, downbeatIndex);
   const key = detectKey(channelData, sampleRate);
   const gain = computeTrimGain(channelData, sampleRate);
 
-  const result: AnalysisResult = { id, bpm, key, gain, downbeatIndex, waveformData, beatPositions, energySegments };
+  const result: AnalysisResult = { id, bpm, key, gain, downbeatIndex, downbeats, waveformData, beatPositions, energySegments };
   ctx.postMessage(result);
 };
