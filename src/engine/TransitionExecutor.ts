@@ -8,6 +8,7 @@ export interface TransitionTrack {
   duration: number;
   beatPositions: number[];
   downbeatIndex: number;
+  downbeats: number[];
   energySegments: EnergySegment[];
 }
 

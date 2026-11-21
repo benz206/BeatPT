@@ -5,6 +5,7 @@ export interface MixTrackInfo {
   duration: number;
   beatPositions: number[];
   downbeatIndex: number;
+  downbeats: number[];
   energySegments: EnergySegment[];
 }
 
@@ -17,8 +18,13 @@ export interface MixPoint {
 // Returns beat times that are phrase boundaries: indices downbeatIndex + k*16.
 // Falls back to bar boundaries (k*4) if fewer than 16 beats, then to raw time.
 function phraseBoundaryTimes(track: MixTrackInfo): number[] {
-  const { beatPositions, downbeatIndex } = track;
+  const { beatPositions, downbeatIndex, downbeats } = track;
   if (beatPositions.length === 0) return [];
+
+  if (downbeats.length > 0) {
+    const barStep = downbeats.length >= 4 ? 4 : 1;
+    return downbeats.filter((_, k) => k % barStep === 0).map(i => beatPositions[i]);
+  }
 
   const di = Math.max(0, Math.min(downbeatIndex, beatPositions.length - 1));
   const available = beatPositions.length - di;
