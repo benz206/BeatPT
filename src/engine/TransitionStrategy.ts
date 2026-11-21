@@ -96,6 +96,7 @@ export function selectTransition(
   const relationship = classifyBPMRelationship(fromTrack.bpm, toTrack.bpm);
   const bpmGap = Math.abs(fromTrack.bpm - toTrack.bpm);
   const compat = keyCompatibility(fromTrack.key, toTrack.key);
+  const hasIntro = introBeats(fromTrack, toTrack) >= 16;
 
   let type: TransitionType;
 
@@ -106,13 +107,13 @@ export function selectTransition(
       break;
     case 'small-gap':
       if (compat >= 0.5) {
-        type = Math.random() < 0.5 ? 'tempo-ramp' : 'filter-sweep';
+        type = hasIntro ? 'tempo-ramp' : 'filter-sweep';
       } else {
-        type = Math.random() < 0.7 ? 'filter-sweep' : 'echo-drop';
+        type = hasIntro ? 'filter-sweep' : 'echo-drop';
       }
       break;
     case 'large-gap':
-      type = Math.random() < 0.5 ? 'echo-drop' : 'breakdown-bridge';
+      type = outroBeats(fromTrack) >= 16 ? 'breakdown-bridge' : 'echo-drop';
       break;
   }
 
