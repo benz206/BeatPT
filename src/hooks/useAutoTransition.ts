@@ -39,11 +39,13 @@ export function useAutoTransition() {
           if (!otherState.track || otherState.track.id === justMixedOutRef.current) {
             if (remaining < 90 && autoQueuedForRef.current !== deckState.track.id) {
               playedRef.current.add(deckState.track.id);
-              const next = pickNextTrack(deckState.track, state.library, playedRef.current);
+              let next = pickNextTrack(deckState.track, state.library, playedRef.current);
+              if (next && playedRef.current.has(next.id)) {
+                playedRef.current = new Set([deckState.track.id]);
+                if (justMixedOutRef.current) playedRef.current.add(justMixedOutRef.current);
+                next = pickNextTrack(deckState.track, state.library, playedRef.current);
+              }
               if (next?.audioBuffer) {
-                if (playedRef.current.has(next.id)) {
-                  playedRef.current = new Set([deckState.track.id]);
-                }
                 autoQueuedForRef.current = deckState.track.id;
                 justMixedOutRef.current = null;
                 engine.loadTrack(otherDeck, next.audioBuffer, next.gain);
