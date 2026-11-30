@@ -11,6 +11,7 @@ export interface Track {
   key: TrackKey | null;
   gain: number;
   downbeatIndex: number;
+  downbeats: number[];
   filePath: string;
   audioBuffer: AudioBuffer | null;
   waveformData: number[];

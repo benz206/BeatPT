@@ -248,3 +248,46 @@ export function detectDownbeat(
 
   return bestOffset;
 }
+
+export function computeDownbeats(
+  channelData: Float32Array,
+  sampleRate: number,
+  beatPositions: number[]
+): number[] {
+  const n = beatPositions.length;
+  const downbeats: number[] = [];
+  if (n < 8) {
+    for (let i = detectDownbeat(channelData, sampleRate, beatPositions); i < n; i += 4) downbeats.push(i);
+    return downbeats;
+  }
+
+  const bassRMS = bassEnvelopePerBeat(channelData, sampleRate, beatPositions);
+  const evidence = bassRMS.map((r, i) => r + 2 * Math.max(0, r - (i > 0 ? bassRMS[i - 1] : 0)));
+  const mean = evidence.reduce((a, b) => a + b, 0) / evidence.length;
+  const std = Math.sqrt(evidence.reduce((a, b) => a + (b - mean) ** 2, 0) / evidence.length) + 1e-9;
+
+  const PHASE_PENALTY = 6;
+  const z = (i: number) => (i < evidence.length ? (evidence[i] - mean) / std : 0);
+  const back = new Uint8Array(n * 4);
+  let score = [z(0), 0, 0, 0];
+  for (let i = 1; i < n; i++) {
+    const next = [0, 0, 0, 0];
+    for (let s = 0; s < 4; s++) {
+      let prev = (s + 3) % 4;
+      let best = score[prev];
+      for (const p of [s, (s + 2) % 4]) {
+        if (score[p] - PHASE_PENALTY > best) { best = score[p] - PHASE_PENALTY; prev = p; }
+      }
+      back[i * 4 + s] = prev;
+      next[s] = best + (s === 0 ? z(i) : 0);
+    }
+    score = next;
+  }
+
+  let s = score.indexOf(Math.max(...score));
+  for (let i = n - 1; i >= 0; i--) {
+    if (s === 0) downbeats.push(i);
+    if (i > 0) s = back[i * 4 + s];
+  }
+  return downbeats.reverse();
+}

@@ -38,7 +38,7 @@ export async function analyzeTrackFile(file: File): Promise<Track> {
   const arrayBuffer = await file.arrayBuffer();
   const metadata = parseMetadata(arrayBuffer);
   const audioBuffer = await engine.decodeAudioFile(arrayBuffer);
-  const { bpm, key, gain, downbeatIndex, waveformData, beatPositions, energySegments } = await analyzeInWorker(audioBuffer);
+  const { bpm, key, gain, downbeatIndex, downbeats, waveformData, beatPositions, energySegments } = await analyzeInWorker(audioBuffer);
 
   return {
     id: `${file.name}-${file.size}`,
@@ -49,6 +49,7 @@ export async function analyzeTrackFile(file: File): Promise<Track> {
     key,
     gain,
     downbeatIndex,
+    downbeats,
     filePath: file.name,
     audioBuffer,
     waveformData,

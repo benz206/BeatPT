@@ -5,6 +5,7 @@ export interface MixTrackInfo {
   duration: number;
   beatPositions: number[];
   downbeatIndex: number;
+  downbeats: number[];
   energySegments: EnergySegment[];
 }
 
@@ -17,8 +18,13 @@ export interface MixPoint {
 // Returns beat times that are phrase boundaries: indices downbeatIndex + k*16.
 // Falls back to bar boundaries (k*4) if fewer than 16 beats, then to raw time.
 function phraseBoundaryTimes(track: MixTrackInfo): number[] {
-  const { beatPositions, downbeatIndex } = track;
+  const { beatPositions, downbeatIndex, downbeats } = track;
   if (beatPositions.length === 0) return [];
+
+  if (downbeats.length > 0) {
+    const barStep = downbeats.length >= 4 ? 4 : 1;
+    return downbeats.filter((_, k) => k % barStep === 0).map(i => beatPositions[i]);
+  }
 
   const di = Math.max(0, Math.min(downbeatIndex, beatPositions.length - 1));
   const available = beatPositions.length - di;
@@ -71,6 +77,32 @@ function segmentAt(
   return energySegments[energySegments.length - 1] ?? null;
 }
 
+export function findOutroStart(track: MixTrackInfo): number | null {
+  const segs = track.energySegments;
+  if (segs.length === 0) return null;
+  let runStart = segs[segs.length - 1].endTime;
+  for (let i = segs.length - 1; i >= 0; i--) {
+    if (segs[i].type === 'low' || segs[i].type === 'falling') {
+      runStart = segs[i].startTime;
+    } else {
+      break;
+    }
+  }
+  // Only treat it as an outro if the run actually reaches the track end
+  const lastSegEnd = segs[segs.length - 1].endTime;
+  return runStart < lastSegEnd ? runStart : null;
+}
+
+export function findDropBeat(track: MixTrackInfo): number | null {
+  const { energySegments, duration, beatPositions } = track;
+  const usable = (seg: EnergySegment): boolean => duration - seg.startTime > 60;
+  const drop = energySegments.find((seg) => seg.type === 'peak' && usable(seg))
+    ?? energySegments.find((seg) => seg.type !== 'low' && usable(seg));
+  if (!drop) return null;
+  const idx = beatPositions.indexOf(snapToPhraseStart(track, drop.startTime, 'after'));
+  return idx >= 0 ? idx : null;
+}
+
 export function findBestMixPoint(
   track: MixTrackInfo,
   transitionDuration: number,
@@ -86,22 +118,7 @@ export function findBestMixPoint(
 
   // Find outro: last contiguous run of low/falling from the track end
   const segs = track.energySegments;
-  let outroStart = latestStart;
-  {
-    let runStart = segs[segs.length - 1].endTime;
-    for (let i = segs.length - 1; i >= 0; i--) {
-      if (segs[i].type === 'low' || segs[i].type === 'falling') {
-        runStart = segs[i].startTime;
-      } else {
-        break;
-      }
-    }
-    // Only treat it as an outro if the run actually reaches the track end
-    const lastSegEnd = segs[segs.length - 1].endTime;
-    if (runStart < lastSegEnd) {
-      outroStart = runStart;
-    }
-  }
+  const outroStart = findOutroStart(track) ?? latestStart;
 
   const SNAP_GUARD = 45;
 

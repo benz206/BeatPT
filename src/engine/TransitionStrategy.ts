@@ -1,5 +1,6 @@
 import { TrackKey } from './KeyDetector';
 import { keyCompatibility } from './KeyDetector';
+import { MixTrackInfo, findDropBeat, findMixInPoint, findOutroStart } from './MixPointFinder';
 
 export type BPMRelationship = 'same' | 'small-gap' | 'large-gap' | 'half-double';
 export type TransitionType = 'long-blend' | 'tempo-ramp' | 'filter-sweep' | 'echo-drop' | 'breakdown-bridge';
@@ -9,6 +10,8 @@ export interface TransitionPlan {
   relationship: BPMRelationship;
   bpmGap: number;
   estimatedDuration: number;
+  fadeBeats?: number;
+  mixInTime: number;
   description: string;
 }
 
@@ -30,6 +33,54 @@ export const FADE_BEATS: Record<TransitionType, number> = {
   'echo-drop': 4,
 };
 
+const DROP_ALIGN_MAX_BEATS: Partial<Record<TransitionType, number>> = {
+  'long-blend': 64,
+  'tempo-ramp': 32,
+  'filter-sweep': 32,
+};
+
+const OUTRO_GUARD_S = 4;
+export const MAX_FADE_S = 60;
+
+function tempoMultiple(fromBPM: number, toBPM: number): number {
+  const ratio = fromBPM / toBPM;
+  return [0.5, 1, 2].reduce((a, b) =>
+    Math.abs(Math.log(ratio / b)) < Math.abs(Math.log(ratio / a)) ? b : a);
+}
+
+function outroBeats(track: MixTrackInfo): number {
+  const start = findOutroStart(track);
+  if (start === null) return 0;
+  return track.beatPositions.filter((t) => t >= start && t < track.duration - OUTRO_GUARD_S).length;
+}
+
+function introBeats(from: MixTrackInfo, to: MixTrackInfo): number {
+  const drop = findDropBeat(to);
+  if (drop === null) return 0;
+  const di = to.downbeats[0] ?? Math.max(0, Math.min(to.downbeatIndex, to.beatPositions.length - 1));
+  return (drop - di) * tempoMultiple(from.bpm, to.bpm);
+}
+
+function planDropAlignment(
+  type: TransitionType,
+  from: MixTrackInfo,
+  to: MixTrackInfo,
+): { fadeBeats: number; mixInTime: number } | null {
+  const cap = DROP_ALIGN_MAX_BEATS[type];
+  const drop = findDropBeat(to);
+  if (!cap || drop === null) return null;
+  const intro = introBeats(from, to);
+  const outro = outroBeats(from);
+  const beat = 60 / from.bpm;
+  const fadeBeats = [64, 32, 16].find((b) =>
+    b <= cap && b <= intro && b <= outro && b * beat <= MAX_FADE_S);
+  if (!fadeBeats) return null;
+  return {
+    fadeBeats,
+    mixInTime: to.beatPositions[drop - fadeBeats / tempoMultiple(from.bpm, to.bpm)],
+  };
+}
+
 const DESCRIPTIONS: Record<TransitionType, (from: number, to: number) => string> = {
   'long-blend':        (f, t) => `Long Blend — syncing ${Math.round(f)}→${Math.round(t)} BPM`,
   'tempo-ramp':        (f, t) => `Tempo Ramp — ramping ${Math.round(f)}→${Math.round(t)} BPM`,
@@ -39,12 +90,13 @@ const DESCRIPTIONS: Record<TransitionType, (from: number, to: number) => string>
 };
 
 export function selectTransition(
-  fromTrack: { bpm: number; key?: TrackKey | null },
-  toTrack: { bpm: number; key?: TrackKey | null },
+  fromTrack: MixTrackInfo & { key?: TrackKey | null },
+  toTrack: MixTrackInfo & { key?: TrackKey | null },
 ): TransitionPlan {
   const relationship = classifyBPMRelationship(fromTrack.bpm, toTrack.bpm);
   const bpmGap = Math.abs(fromTrack.bpm - toTrack.bpm);
   const compat = keyCompatibility(fromTrack.key, toTrack.key);
+  const hasIntro = introBeats(fromTrack, toTrack) >= 16;
 
   let type: TransitionType;
 
@@ -55,18 +107,19 @@ export function selectTransition(
       break;
     case 'small-gap':
       if (compat >= 0.5) {
-        type = Math.random() < 0.5 ? 'tempo-ramp' : 'filter-sweep';
+        type = hasIntro ? 'tempo-ramp' : 'filter-sweep';
       } else {
-        type = Math.random() < 0.7 ? 'filter-sweep' : 'echo-drop';
+        type = hasIntro ? 'filter-sweep' : 'echo-drop';
       }
       break;
     case 'large-gap':
-      type = Math.random() < 0.5 ? 'echo-drop' : 'breakdown-bridge';
+      type = outroBeats(fromTrack) >= 16 ? 'breakdown-bridge' : 'echo-drop';
       break;
   }
 
+  const aligned = planDropAlignment(type, fromTrack, toTrack);
   const beat = 60 / fromTrack.bpm;
-  const estimatedDuration = FADE_BEATS[type] * beat + (type === 'echo-drop' ? 4 : 2);
+  const estimatedDuration = (aligned?.fadeBeats ?? FADE_BEATS[type]) * beat + (type === 'echo-drop' ? 4 : 2);
 
   const baseDescription = DESCRIPTIONS[type](fromTrack.bpm, toTrack.bpm);
   const bothKeysPresent = fromTrack.key != null && toTrack.key != null;
@@ -83,6 +136,8 @@ export function selectTransition(
     relationship,
     bpmGap,
     estimatedDuration,
+    fadeBeats: aligned?.fadeBeats,
+    mixInTime: aligned?.mixInTime ?? findMixInPoint(toTrack),
     description: baseDescription + keySuffix,
   };
 }

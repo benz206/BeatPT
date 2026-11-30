@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { AudioEngine } from '../engine/AudioEngine';
 import { useAppStore } from '../stores/useAppStore';
 import { selectTransition } from '../engine/TransitionStrategy';
-import { findBestMixPoint, findMixInPoint, MixPoint } from '../engine/MixPointFinder';
+import { findBestMixPoint, MixPoint } from '../engine/MixPointFinder';
 import { executeTransition } from '../engine/TransitionExecutor';
 import { pickNextTrack } from '../engine/TrackSelector';
 
@@ -13,6 +13,8 @@ export function useAutoTransition() {
   const abortRef = useRef<AbortController | null>(null);
   const planCacheRef = useRef<{ key: string; plan: ReturnType<typeof selectTransition> } | null>(null);
   const autoQueuedForRef = useRef<string | null>(null);
+  const playedRef = useRef<Set<string>>(new Set());
+  const justMixedOutRef = useRef<string | null>(null);
 
   useEffect(() => {
     function tick() {
@@ -34,11 +36,18 @@ export function useAutoTransition() {
 
           // AI track pick: when the idle deck is empty, queue the most
           // compatible library track before the mix-out point approaches.
-          if (!otherState.track) {
+          if (!otherState.track || otherState.track.id === justMixedOutRef.current) {
             if (remaining < 90 && autoQueuedForRef.current !== deckState.track.id) {
-              const next = pickNextTrack(deckState.track, state.library);
+              playedRef.current.add(deckState.track.id);
+              let next = pickNextTrack(deckState.track, state.library, playedRef.current);
+              if (next && playedRef.current.has(next.id)) {
+                playedRef.current = new Set([deckState.track.id]);
+                if (justMixedOutRef.current) playedRef.current.add(justMixedOutRef.current);
+                next = pickNextTrack(deckState.track, state.library, playedRef.current);
+              }
               if (next?.audioBuffer) {
                 autoQueuedForRef.current = deckState.track.id;
+                justMixedOutRef.current = null;
                 engine.loadTrack(otherDeck, next.audioBuffer, next.gain);
                 state.loadTrackToDeck(otherDeck, next);
               }
@@ -66,7 +75,7 @@ export function useAutoTransition() {
             const markers = { A: null as number | null, B: null as number | null };
             markers[deckId] =
               preview?.triggerTime ?? Math.max(0, deckState.track.duration - plan.estimatedDuration - 2);
-            markers[otherDeck] = findMixInPoint(otherState.track);
+            markers[otherDeck] = plan.mixInTime;
             state.setMixMarkers(markers);
           }
 
@@ -101,6 +110,9 @@ export function useAutoTransition() {
             transitioningRef.current = true;
             mixPointRef.current = null;
             planCacheRef.current = null;
+            playedRef.current.add(deckState.track.id);
+            playedRef.current.add(otherState.track.id);
+            justMixedOutRef.current = deckState.track.id;
 
             state.setMixMarkers({ A: null, B: null });
             state.setTransitionConfidence(85);

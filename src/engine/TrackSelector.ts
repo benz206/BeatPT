@@ -39,8 +39,10 @@ export function scoreTransitionPair(from: Track, to: Track): number {
 
 // Best next track from the library, or null. Skips `from` itself and tracks
 // without a decoded buffer.
-export function pickNextTrack(from: Track, candidates: Track[]): Track | null {
-  const eligible = candidates.filter((t) => t.id !== from.id && t.audioBuffer !== null);
+export function pickNextTrack(from: Track, candidates: Track[], exclude?: Set<string>): Track | null {
+  const playable = candidates.filter((t) => t.id !== from.id && t.audioBuffer !== null);
+  const unplayed = exclude ? playable.filter((t) => !exclude.has(t.id)) : playable;
+  const eligible = unplayed.length > 0 ? unplayed : playable;
   if (eligible.length === 0) return null;
 
   let best = eligible[0];
